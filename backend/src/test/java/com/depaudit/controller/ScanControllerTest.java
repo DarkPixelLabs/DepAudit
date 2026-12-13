@@ -1,0 +1,6 @@
+package com.depaudit.controller;
+import static org.mockito.ArgumentMatchers.*;import static org.mockito.Mockito.*;import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.depaudit.dto.ScanDtos.ScanResponse;import com.depaudit.service.ScanService;import java.util.*;import org.junit.jupiter.api.Test;import org.springframework.beans.factory.annotation.Autowired;import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;import org.springframework.boot.test.mock.mockito.MockBean;import org.springframework.http.MediaType;import org.springframework.mock.web.MockMultipartFile;import org.springframework.test.web.servlet.MockMvc;
+@WebMvcTest(ScanController.class) class ScanControllerTest {@Autowired MockMvc mvc;@MockBean ScanService scans;
+ @Test void uploadReturnsCreated()throws Exception{var response=new ScanResponse(1L,"demo","UPLOAD",java.time.Instant.now(),0,0,Map.of(),List.of());when(scans.scanUpload(any(byte[].class),eq("pom.xml"))).thenReturn(response);var file=new MockMultipartFile("file","pom.xml",MediaType.APPLICATION_XML_VALUE,"<project/>".getBytes());mvc.perform(multipart("/api/scans/upload").file(file)).andExpect(status().isCreated());}
+}
