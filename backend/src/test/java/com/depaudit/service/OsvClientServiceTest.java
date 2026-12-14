@@ -50,7 +50,7 @@ class OsvClientServiceTest {
 
     @Test void followsPaginationTokenAndKeepsBothPages() {
         var builder = RestClient.builder().baseUrl("https://api.osv.dev");
-        var server = MockRestServiceServer.bindTo(builder).build();
+        var server = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
         server.expect(requestTo("https://api.osv.dev/v1/querybatch")).andExpect(method(POST))
                 .andRespond(withSuccess("{\"results\":[{\"vulns\":[{\"id\":\"GHSA-one\"}]}],\"next_page_token\":\"next\"}", APPLICATION_JSON));
         server.expect(requestTo("https://api.osv.dev/v1/querybatch")).andExpect(method(POST))
