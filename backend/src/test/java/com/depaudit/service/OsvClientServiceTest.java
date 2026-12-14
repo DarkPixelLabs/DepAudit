@@ -1,7 +1,7 @@
 package com.depaudit.service;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -43,23 +43,23 @@ class OsvClientServiceTest {
         assertFalse(result.get(0).path("vulns").get(0).has("summary"));
     }
 
-
     @Test void followsPaginationTokenAndKeepsBothPages() {
         RestClient client = mock(RestClient.class, RETURNS_DEEP_STUBS);
         when(client.post().uri("/v1/querybatch").contentType(MediaType.APPLICATION_JSON)
                 .body(any()).retrieve().body(JsonNode.class))
-                .thenReturn(json("{\\"results\\":[{\\"vulns\\":[{\\"id\\":\\"GHSA-one\\"}]}],\\"next_page_token\\":\\"next\\"}"))
-                .thenReturn(json("{\\"results\\":[{\\"vulns\\":[{\\"id\\":\\"GHSA-two\\"}]}]}"));
+                .thenReturn(json("{\"results\":[{\"vulns\":[{\"id\":\"GHSA-one\"}]}],\"next_page_token\":\"next\"}"))
+                .thenReturn(json("{\"results\":[{\"vulns\":[{\"id\":\"GHSA-two\"}]}]}"));
         when(client.get().uri("/v1/vulns/{id}", "GHSA-one").retrieve().body(JsonNode.class))
-                .thenReturn(json("{\\"id\\":\\"GHSA-one\\"}"));
+                .thenReturn(json("{\"id\":\"GHSA-one\"}"));
         when(client.get().uri("/v1/vulns/{id}", "GHSA-two").retrieve().body(JsonNode.class))
-                .thenReturn(json("{\\"id\\":\\"GHSA-two\\"}"));
+                .thenReturn(json("{\"id\":\"GHSA-two\"}"));
         var service = new OsvClientService(client, mapper);
         var result = service.queryBatch(List.of(new PomParserService.MavenDependency("g","a","1")));
         assertEquals(2, result.get(0).path("vulns").size());
         assertEquals("GHSA-two", result.get(0).path("vulns").get(1).path("id").asText());
     }
-\n    private JsonNode json(String value) {
+
+    private JsonNode json(String value) {
         try { return mapper.readTree(value); } catch (Exception e) { throw new AssertionError(e); }
     }
 }
