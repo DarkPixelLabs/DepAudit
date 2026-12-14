@@ -21,6 +21,7 @@ class OsvClientServiceTest {
                 .thenReturn(json("{\"results\":[{\"vulns\":[{\"id\":\"GHSA-test\"}]},{\"vulns\":[{\"id\":\"GHSA-test\"}]}]}"));
         when(client.get().uri("/v1/vulns/{id}", "GHSA-test").retrieve().body(JsonNode.class))
                 .thenReturn(json("{\"id\":\"GHSA-test\",\"summary\":\"detail\"}"));
+        clearInvocations(client);
         var service = new OsvClientService(client, mapper);
         var deps = List.of(new PomParserService.MavenDependency("g","a","1"),
                 new PomParserService.MavenDependency("g","b","1"));
@@ -37,6 +38,7 @@ class OsvClientServiceTest {
                 .thenReturn(json("{\"results\":[{\"vulns\":[{\"id\":\"GHSA-broken\"}]}]}"));
         when(client.get().uri("/v1/vulns/{id}", "GHSA-broken").retrieve().body(JsonNode.class))
                 .thenThrow(new org.springframework.web.client.ResourceAccessException("offline"));
+        clearInvocations(client);
         var service = new OsvClientService(client, mapper);
         var result = service.queryBatch(List.of(new PomParserService.MavenDependency("g","a","1")));
         assertEquals("GHSA-broken", result.get(0).path("vulns").get(0).path("id").asText());
@@ -53,6 +55,7 @@ class OsvClientServiceTest {
                 .thenReturn(json("{\"id\":\"GHSA-one\"}"));
         when(client.get().uri("/v1/vulns/{id}", "GHSA-two").retrieve().body(JsonNode.class))
                 .thenReturn(json("{\"id\":\"GHSA-two\"}"));
+        clearInvocations(client);
         var service = new OsvClientService(client, mapper);
         var result = service.queryBatch(List.of(new PomParserService.MavenDependency("g","a","1")));
         assertEquals(2, result.get(0).path("vulns").size());
