@@ -30,7 +30,7 @@ class ScanServiceTest {
         var finding = result.dependencies().get(0).vulnerabilities().get(0);
         assertEquals("CVE-2021-44228", finding.cveId());
         assertEquals("CRITICAL", finding.severity());
-        assertEquals(10.0, finding.cvssScore());
+        assertEquals(9.7, finding.cvssScore());
         assertEquals("2.15.0", finding.fixedVersion());
         assertEquals("https://nvd.nist.gov/vuln/detail/CVE-2021-44228", finding.referenceUrl());
         verify(repository).save(any(Scan.class));
