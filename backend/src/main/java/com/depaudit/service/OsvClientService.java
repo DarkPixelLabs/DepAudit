@@ -26,71 +26,80 @@ public class OsvClientService {
         this.mapper = mapper;
     }
 
-    /** Returns one result per input dependency, with each vulns entry enriched with full OSV data. */
+    /** Returns one result per dependency, enriched with full OSV vulnerability records. */
     public List<JsonNode> queryBatch(List<PomParserService.MavenDependency> dependencies) {
         List<JsonNode> results = new ArrayList<>(Collections.nCopies(dependencies.size(), null));
-        List<Integer> indexes = new ArrayList<>();
+        List<Integer> queryIndexes = new ArrayList<>();
         List<Map<String, Object>> queries = new ArrayList<>();
+        Map<Integer, LinkedHashSet<String>> idsByDependency = new HashMap<>();
+        LinkedHashSet<String> uniqueIds = new LinkedHashSet<>();
+
         for (int i = 0; i < dependencies.size(); i++) {
             var dep = dependencies.get(i);
             if ("UNRESOLVED".equals(dep.version())) {
                 results.set(i, mapper.createObjectNode().set("vulns", mapper.createArrayNode()));
             } else {
-                indexes.add(i);
+                queryIndexes.add(i);
+                idsByDependency.put(i, new LinkedHashSet<>());
                 queries.add(Map.of("package", Map.of("name", dep.groupId() + ":" + dep.artifactId(),
                         "ecosystem", "Maven"), "version", dep.version()));
             }
         }
 
-        Map<String, JsonNode> detailCache = new ConcurrentHashMap<>();
-        Map<String, CompletableFuture<JsonNode>> inFlight = new ConcurrentHashMap<>();
-        Map<Integer, com.fasterxml.jackson.databind.node.ArrayNode> accumulated = new HashMap<>();
-        ExecutorService executor = Executors.newFixedThreadPool(DETAIL_CONCURRENCY);
-        try {
-            for (int start = 0; start < queries.size(); start += BATCH_SIZE) {
-                int end = Math.min(start + BATCH_SIZE, queries.size());
-                for (int j = start; j < end; j++) accumulated.put(indexes.get(j), mapper.createArrayNode());
-                String pageToken = null;
-                do {
-                    Map<String, Object> body = new HashMap<>();
-                    body.put("queries", queries.subList(start, end));
-                    if (pageToken != null && !pageToken.isBlank()) body.put("page_token", pageToken);
-                    JsonNode page = retry(() -> client.post().uri("/v1/querybatch")
-                            .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class),
-                            "OSV querybatch");
-                    JsonNode batch = page == null ? null : page.path("results");
-                    for (int j = start; j < end; j++) {
-                        int local = j - start;
-                        int outputIndex = indexes.get(j);
-                        JsonNode queryResult = batch != null && local < batch.size()
-                                ? batch.get(local) : mapper.createObjectNode();
-                        JsonNode ids = queryResult.path("vulns");
-                        var enriched = accumulated.get(outputIndex);
-                        Set<String> seenForDependency = new HashSet<>();
-                        if (ids.isArray()) {
-                            for (JsonNode item : ids) {
-                                String id = item.path("id").asText("");
-                                if (id.isBlank() || !seenForDependency.add(id)) continue;
-                                CompletableFuture<JsonNode> future = inFlight.computeIfAbsent(id,
-                                        key -> CompletableFuture.supplyAsync(() -> fetchDetail(key, detailCache), executor));
-                                JsonNode detail;
-                                try {
-                                    detail = future.join();
-                                } catch (CompletionException ex) {
-                                    log.warn("Unable to enrich OSV vulnerability {}; retaining ID only", id, ex.getCause());
-                                    detail = mapper.createObjectNode().put("id", id);
-                                }
-                                enriched.add(detail);
+        for (int start = 0; start < queries.size(); start += BATCH_SIZE) {
+            int end = Math.min(start + BATCH_SIZE, queries.size());
+            String pageToken = null;
+            Set<String> seenTokens = new HashSet<>();
+            do {
+                Map<String, Object> body = new HashMap<>();
+                body.put("queries", queries.subList(start, end));
+                if (pageToken != null) body.put("page_token", pageToken);
+                JsonNode page = retry(() -> client.post().uri("/v1/querybatch")
+                        .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class),
+                        "OSV querybatch");
+                JsonNode batch = page == null ? null : page.path("results");
+                for (int j = start; j < end; j++) {
+                    int local = j - start;
+                    int outputIndex = queryIndexes.get(j);
+                    JsonNode queryResult = batch != null && local < batch.size()
+                            ? batch.get(local) : mapper.createObjectNode();
+                    JsonNode vulns = queryResult.path("vulns");
+                    if (vulns.isArray()) {
+                        for (JsonNode item : vulns) {
+                            String id = item.path("id").asText("");
+                            if (!id.isBlank()) {
+                                idsByDependency.get(outputIndex).add(id);
+                                uniqueIds.add(id);
                             }
                         }
-                        // Keep page results accumulated until pagination is complete.
                     }
-                    pageToken = page == null ? null : page.path("next_page_token").asText(null);
-                } while (pageToken != null && !pageToken.isBlank());
-                for (int j = start; j < end; j++) {
-                    int outputIndex = indexes.get(j);
-                    results.set(outputIndex, mapper.createObjectNode().set("vulns", accumulated.get(outputIndex)));
                 }
+                String nextToken = page == null ? null : page.path("next_page_token").asText(null);
+                if (nextToken == null || nextToken.isBlank() || !seenTokens.add(nextToken)) break;
+                pageToken = nextToken;
+            } while (true);
+        }
+
+        // Fetch each unique OSV record once, with a small bounded pool and per-scan cache.
+        Map<String, JsonNode> detailCache = new ConcurrentHashMap<>();
+        ExecutorService executor = Executors.newFixedThreadPool(DETAIL_CONCURRENCY);
+        try {
+            Map<String, CompletableFuture<JsonNode>> futures = new LinkedHashMap<>();
+            for (String id : uniqueIds) {
+                futures.put(id, CompletableFuture.supplyAsync(() -> fetchDetail(id, detailCache), executor));
+            }
+            for (int i = 0; i < dependencies.size(); i++) {
+                if (results.get(i) != null) continue;
+                var enriched = mapper.createArrayNode();
+                for (String id : idsByDependency.get(i)) {
+                    try {
+                        enriched.add(futures.get(id).join());
+                    } catch (CompletionException ex) {
+                        log.warn("Unable to enrich OSV vulnerability {}; retaining ID only", id, ex.getCause());
+                        enriched.add(mapper.createObjectNode().put("id", id));
+                    }
+                }
+                results.set(i, mapper.createObjectNode().set("vulns", enriched));
             }
         } finally {
             executor.shutdown();
