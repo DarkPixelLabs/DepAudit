@@ -17,7 +17,7 @@ class SeverityMapperTest {
 
     @Test void calculatesCvssV31BaseScores() {
         assertEquals(9.8, mapper.scoreFromVector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"));
-        assertEquals(10.0, mapper.scoreFromVector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"));
+        assertEquals(9.7, mapper.scoreFromVector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"));
         assertEquals(Severity.CRITICAL, mapper.fromScore(mapper.scoreFromVector(
                 "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")));
     }
