@@ -10,13 +10,15 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.context.annotation.Import;
 
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.TestController.class)
+@Import(GlobalExceptionHandler.class)
 class GlobalExceptionHandlerTest {
     @Autowired MockMvc mvc;
 
     @RestController
-    static class TestController {
+    public static class TestController {
         @PostMapping("/test/large") void large() { throw new MaxUploadSizeExceededException(1024); }
         @PostMapping("/test/part") void part(@RequestPart("file") MultipartFile file) {}
         @PostMapping("/test/json") void json(@RequestBody Payload payload) {}
