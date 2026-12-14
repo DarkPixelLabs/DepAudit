@@ -87,6 +87,10 @@ public class OsvClientService {
                     }
                     pageToken = page == null ? null : page.path("next_page_token").asText(null);
                 } while (pageToken != null && !pageToken.isBlank());
+                for (int j = start; j < end; j++) {
+                    int outputIndex = indexes.get(j);
+                    results.set(outputIndex, mapper.createObjectNode().set("vulns", accumulated.get(outputIndex)));
+                }
             }
         } finally {
             executor.shutdown();
