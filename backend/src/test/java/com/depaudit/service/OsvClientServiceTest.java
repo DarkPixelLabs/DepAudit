@@ -17,7 +17,7 @@ class OsvClientServiceTest {
     @Test void fetchesFullDetailsAndDeduplicatesIdsAcrossDependencies() {
         RestClient client = mock(RestClient.class, RETURNS_DEEP_STUBS);
         when(client.post().uri("/v1/querybatch").contentType(MediaType.APPLICATION_JSON)
-                .body(any()).retrieve().body(JsonNode.class))
+                .body(any(Object.class)).retrieve().body(JsonNode.class))
                 .thenReturn(json("{\"results\":[{\"vulns\":[{\"id\":\"GHSA-test\"}]},{\"vulns\":[{\"id\":\"GHSA-test\"}]}]}"));
         when(client.get().uri("/v1/vulns/{id}", "GHSA-test").retrieve().body(JsonNode.class))
                 .thenReturn(json("{\"id\":\"GHSA-test\",\"summary\":\"detail\"}"));
