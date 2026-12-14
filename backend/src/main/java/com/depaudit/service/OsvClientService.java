@@ -44,10 +44,12 @@ public class OsvClientService {
 
         Map<String, JsonNode> detailCache = new ConcurrentHashMap<>();
         Map<String, CompletableFuture<JsonNode>> inFlight = new ConcurrentHashMap<>();
+        Map<Integer, com.fasterxml.jackson.databind.node.ArrayNode> accumulated = new HashMap<>();
         ExecutorService executor = Executors.newFixedThreadPool(DETAIL_CONCURRENCY);
         try {
             for (int start = 0; start < queries.size(); start += BATCH_SIZE) {
                 int end = Math.min(start + BATCH_SIZE, queries.size());
+                for (int j = start; j < end; j++) accumulated.put(indexes.get(j), mapper.createArrayNode());
                 String pageToken = null;
                 do {
                     Map<String, Object> body = new HashMap<>();
@@ -63,11 +65,12 @@ public class OsvClientService {
                         JsonNode queryResult = batch != null && local < batch.size()
                                 ? batch.get(local) : mapper.createObjectNode();
                         JsonNode ids = queryResult.path("vulns");
-                        var enriched = mapper.createArrayNode();
+                        var enriched = accumulated.get(outputIndex);
+                        Set<String> seenForDependency = new HashSet<>();
                         if (ids.isArray()) {
                             for (JsonNode item : ids) {
                                 String id = item.path("id").asText("");
-                                if (id.isBlank()) continue;
+                                if (id.isBlank() || !seenForDependency.add(id)) continue;
                                 CompletableFuture<JsonNode> future = inFlight.computeIfAbsent(id,
                                         key -> CompletableFuture.supplyAsync(() -> fetchDetail(key, detailCache), executor));
                                 JsonNode detail;
@@ -80,7 +83,7 @@ public class OsvClientService {
                                 enriched.add(detail);
                             }
                         }
-                        results.set(outputIndex, mapper.createObjectNode().set("vulns", enriched));
+                        // Keep page results accumulated until pagination is complete.
                     }
                     pageToken = page == null ? null : page.path("next_page_token").asText(null);
                 } while (pageToken != null && !pageToken.isBlank());
