@@ -65,7 +65,7 @@ public class SeverityMapper {
 
     private String value(String vector, String key) {
         for (String part : vector.substring(vector.indexOf('/') + 1).split("/")) {
-            String[] pair = part.split("=", 2);
+            String[] pair = part.split(":", 2);
             if (pair.length == 2 && pair[0].equals(key)) return pair[1];
         }
         throw new IllegalArgumentException("Missing " + key);
